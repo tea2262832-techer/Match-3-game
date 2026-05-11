@@ -1,0 +1,492 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NEON TIC-TAC-TOE : OVERRIDE</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Orbitron -->
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;500;700;900&family=Noto+Sans+JP:wght@400;700&display=swap" rel="stylesheet">
+    
+    <style>
+        :root {
+            --color-bg: #050508;
+            --color-cyan: #0ff;
+            --color-pink: #f0f;
+            --color-grid: rgba(0, 255, 255, 0.2);
+        }
+
+        body {
+            background-color: var(--color-bg);
+            color: #fff;
+            font-family: 'Noto Sans JP', sans-serif;
+            overflow-x: hidden;
+        }
+
+        .cyber-title {
+            font-family: 'Orbitron', sans-serif;
+            text-shadow: 0 0 5px var(--color-cyan), 0 0 10px var(--color-cyan), 0 0 20px var(--color-cyan);
+            letter-spacing: 0.1em;
+        }
+
+        .cyber-text {
+            font-family: 'Orbitron', sans-serif;
+        }
+
+        /* Neon Glow Utility Classes */
+        .neon-text-cyan {
+            text-shadow: 0 0 4px var(--color-cyan), 0 0 8px var(--color-cyan);
+            color: #e0ffff;
+        }
+
+        .neon-text-pink {
+            text-shadow: 0 0 4px var(--color-pink), 0 0 8px var(--color-pink);
+            color: #ffe0ff;
+        }
+
+        .neon-border-cyan {
+            box-shadow: 0 0 5px var(--color-cyan), inset 0 0 5px rgba(0, 255, 255, 0.1);
+            border: 1px solid var(--color-cyan);
+        }
+
+        .neon-border-pink {
+            box-shadow: 0 0 5px var(--color-pink), inset 0 0 5px rgba(255, 0, 255, 0.1);
+            border: 1px solid var(--color-pink);
+        }
+
+        /* Cyberpunk Button Hover Effects */
+        .cyber-btn {
+            position: relative;
+            transition: all 0.3s ease;
+            text-transform: uppercase;
+            font-family: 'Orbitron', sans-serif;
+            font-weight: 700;
+        }
+        
+        .cyber-btn::before {
+            content: '';
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: var(--color-cyan);
+            z-index: -1;
+            transform: scaleX(0);
+            transform-origin: left;
+            transition: transform 0.3s ease;
+            opacity: 0.2;
+        }
+
+        .cyber-btn:hover::before {
+            transform: scaleX(1);
+        }
+
+        .cyber-btn:hover {
+            box-shadow: 0 0 15px var(--color-cyan);
+            text-shadow: 0 0 5px #fff;
+        }
+
+        /* Board Cell Styling */
+        .cell {
+            transition: all 0.2s;
+            position: relative;
+            background: rgba(10, 15, 20, 0.6);
+            border: 1px solid var(--color-grid);
+        }
+
+        .cell:hover:not(.occupied) {
+            background: rgba(0, 255, 255, 0.05);
+            box-shadow: inset 0 0 10px rgba(0, 255, 255, 0.2);
+            cursor: crosshair;
+        }
+
+        /* Blinking Animation for the piece that will disappear next */
+        @keyframes fade-blink {
+            0% { opacity: 1; text-shadow: 0 0 8px currentColor; }
+            50% { opacity: 0.2; text-shadow: 0 0 2px currentColor; }
+            100% { opacity: 1; text-shadow: 0 0 8px currentColor; }
+        }
+
+        .blink-warning {
+            animation: fade-blink 1.5s ease-in-out infinite;
+        }
+
+        /* CRT Scanlines overlay */
+        .scanlines {
+            position: fixed;
+            top: 0; left: 0;
+            width: 100vw; height: 100vh;
+            background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.1) 50%), linear-gradient(90deg, rgba(255, 0, 0, 0.03), rgba(0, 255, 0, 0.01), rgba(0, 0, 255, 0.03));
+            background-size: 100% 4px, 6px 100%;
+            pointer-events: none;
+            z-index: 50;
+        }
+
+        /* Vignette */
+        .vignette {
+            position: fixed;
+            top: 0; left: 0;
+            width: 100vw; height: 100vh;
+            background: radial-gradient(circle, rgba(0,0,0,0) 60%, rgba(0,0,0,0.6) 100%);
+            pointer-events: none;
+            z-index: 49;
+        }
+
+        /* Win Line Animation */
+        #win-line {
+            stroke-dasharray: 400;
+            stroke-dashoffset: 400;
+            animation: draw-line 0.5s forwards ease-out;
+        }
+        
+        @keyframes draw-line {
+            to { stroke-dashoffset: 0; }
+        }
+
+    </style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-4">
+
+    <!-- Screen Effects -->
+    <div class="scanlines"></div>
+    <div class="vignette"></div>
+
+    <!-- MAIN MENU SCREEN -->
+    <div id="menu-screen" class="w-full max-w-md flex flex-col items-center space-y-4 relative z-10 transition-opacity duration-500">
+        
+        <div class="text-center">
+            <h1 class="text-4xl md:text-5xl font-black cyber-title mb-1">NEON<br>TIC-TAC-TOE</h1>
+            <p class="cyber-text text-cyan-500 tracking-widest text-xs md:text-sm">PROTOCOL: OVERRIDE</p>
+        </div>
+
+        <!-- Rules Box -->
+        <div class="neon-border-cyan bg-black bg-opacity-60 p-4 rounded-sm w-full">
+            <h2 class="cyber-text text-lg neon-text-cyan border-b border-cyan-800 pb-1 mb-2">SYSTEM RULES</h2>
+            <ul class="text-sm space-y-1.5 text-gray-300 leading-relaxed">
+                <li><span class="text-cyan-400 font-bold">▶</span> ◯と✕を<ruby>交互<rt>こうご</rt></ruby>に<ruby>配置<rt>はいち</rt></ruby>する<ruby>普通<rt>ふつう</rt></ruby>のマルバツゲームです。</li>
+                <li><span class="text-cyan-400 font-bold">▶</span> <ruby>盤面<rt>ばんめん</rt></ruby>には<ruby>各<rt>かく</rt></ruby>プレイヤー<ruby>最大<rt>さいだい</rt></ruby>3<ruby>個<rt>こ</rt></ruby>までしか<ruby>配置<rt>はいち</rt></ruby>できません。</li>
+                <li><span class="text-cyan-400 font-bold">▶</span> 4<ruby>個<rt>こ</rt></ruby><ruby>目<rt>め</rt></ruby>を<ruby>配置<rt>はいち</rt></ruby>すると、<ruby>一番<rt>いちばん</rt></ruby><ruby>古<rt>ふる</rt></ruby>いピースが<ruby>消滅<rt>しょうめつ</rt></ruby>します。</li>
+                <li><span class="text-cyan-400 font-bold">▶</span> <ruby>次<rt>つぎ</rt></ruby>のターンで<ruby>消滅<rt>しょうめつ</rt></ruby><ruby>予定<rt>よてい</rt></ruby>のピースは<span class="font-bold text-white"><ruby>点滅<rt>てんめつ</rt></ruby>（グリッチ）</span><ruby>表示<rt>ひょうじ</rt></ruby>されます。</li>
+                <li><span class="text-cyan-400 font-bold">▶</span> <ruby>縦<rt>たて</rt></ruby>・<ruby>横<rt>よこ</rt></ruby>・<ruby>斜<rt>なな</rt></ruby>めのいずれかに3つ<ruby>揃<rt>そろ</rt></ruby>えれば<ruby>勝利<rt>しょうり</rt></ruby>です。</li>
+            </ul>
+        </div>
+
+        <!-- Mode Selection Buttons -->
+        <div class="flex flex-col w-full space-y-3">
+            <button onclick="startGame('PvE')" class="cyber-btn neon-border-cyan py-3 px-6 text-lg tracking-wider text-cyan-300 bg-gray-900 bg-opacity-80">
+                1 PLAYER <span class="text-xs text-gray-400 ml-2">(VS AI)</span>
+            </button>
+            <button onclick="startGame('PvP')" class="cyber-btn neon-border-pink py-3 px-6 text-lg tracking-wider text-pink-300 bg-gray-900 bg-opacity-80">
+                2 PLAYERS <span class="text-xs text-gray-400 ml-2">(PvP)</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- GAME SCREEN -->
+    <div id="game-screen" class="hidden w-full max-w-sm flex flex-col items-center space-y-4 relative z-10 opacity-0 transition-opacity duration-500">
+        
+        <!-- Header & Turn Indicator -->
+        <div class="w-full flex justify-between items-center px-2">
+            <h2 class="cyber-title text-xl md:text-2xl">オーバーライド</h2>
+            <div id="turn-indicator" class="cyber-text text-sm md:text-base bg-gray-900 px-3 py-1.5 border border-gray-700 rounded-sm">
+                <!-- Injected via JS -->
+            </div>
+        </div>
+
+        <!-- Game Board -->
+        <div class="relative w-full">
+            <div id="board-grid" class="grid grid-cols-3 gap-2 w-full p-2 neon-border-cyan bg-black bg-opacity-40">
+                <!-- 9 Cells generated here -->
+                <div id="cell-0" class="cell aspect-square flex items-center justify-center cyber-text text-4xl sm:text-5xl" onclick="handleCellClick(0)"></div>
+                <div id="cell-1" class="cell aspect-square flex items-center justify-center cyber-text text-4xl sm:text-5xl" onclick="handleCellClick(1)"></div>
+                <div id="cell-2" class="cell aspect-square flex items-center justify-center cyber-text text-4xl sm:text-5xl" onclick="handleCellClick(2)"></div>
+                <div id="cell-3" class="cell aspect-square flex items-center justify-center cyber-text text-4xl sm:text-5xl" onclick="handleCellClick(3)"></div>
+                <div id="cell-4" class="cell aspect-square flex items-center justify-center cyber-text text-4xl sm:text-5xl" onclick="handleCellClick(4)"></div>
+                <div id="cell-5" class="cell aspect-square flex items-center justify-center cyber-text text-4xl sm:text-5xl" onclick="handleCellClick(5)"></div>
+                <div id="cell-6" class="cell aspect-square flex items-center justify-center cyber-text text-4xl sm:text-5xl" onclick="handleCellClick(6)"></div>
+                <div id="cell-7" class="cell aspect-square flex items-center justify-center cyber-text text-4xl sm:text-5xl" onclick="handleCellClick(7)"></div>
+                <div id="cell-8" class="cell aspect-square flex items-center justify-center cyber-text text-4xl sm:text-5xl" onclick="handleCellClick(8)"></div>
+            </div>
+            <!-- Win Line SVG -->
+            <svg id="win-line-svg" class="absolute top-0 left-0 w-full h-full pointer-events-none hidden" style="z-index: 10;">
+                <line id="win-line" x1="0" y1="0" x2="0" y2="0" stroke="white" stroke-width="8" stroke-linecap="round" filter="drop-shadow(0 0 5px currentColor)" />
+            </svg>
+        </div>
+
+        <!-- Game Result Message Box -->
+        <div id="message-box" class="w-full text-center h-10 flex items-center justify-center cyber-text text-lg transition-all duration-300 opacity-0">
+            <!-- Winner message injected here -->
+        </div>
+
+        <!-- Controls -->
+        <div class="flex space-x-4 w-full">
+            <button onclick="resetGame()" class="cyber-btn flex-1 border border-gray-500 py-2.5 text-gray-300 hover:text-white bg-gray-900 bg-opacity-80">
+                やり<ruby>直<rt>なお</rt></ruby>す
+            </button>
+            <button onclick="returnToMenu()" class="cyber-btn flex-1 border border-gray-500 py-2.5 text-gray-300 hover:text-white bg-gray-900 bg-opacity-80">
+                やめる
+            </button>
+        </div>
+    </div>
+
+    <!-- AUDIO EFFECTS (Simulated via AudioContext or omitted for standard browser compatibility. Using purely visual feedback here to avoid auto-play audio issues in iframes). -->
+
+    <script>
+        // --- GAME STATE ---
+        let board = Array(9).fill(null);
+        let history = { 'O': [], 'X': [] }; // Keeps track of move indices
+        let currentPlayer = 'O'; // O goes first
+        let currentMode = 'PvP';
+        let isGameOver = false;
+
+        const winPatterns = [
+            [0, 1, 2], [3, 4, 5], [6, 7, 8], // Rows
+            [0, 3, 6], [1, 4, 7], [2, 5, 8], // Columns
+            [0, 4, 8], [2, 4, 6]             // Diagonals
+        ];
+
+        // --- DOM ELEMENTS ---
+        const menuScreen = document.getElementById('menu-screen');
+        const gameScreen = document.getElementById('game-screen');
+        const turnIndicator = document.getElementById('turn-indicator');
+        const messageBox = document.getElementById('message-box');
+
+        // --- GAME LOGIC ---
+
+        function startGame(mode) {
+            currentMode = mode;
+            
+            // UI Transition
+            menuScreen.classList.add('opacity-0');
+            setTimeout(() => {
+                menuScreen.classList.add('hidden');
+                gameScreen.classList.remove('hidden');
+                // trigger reflow
+                void gameScreen.offsetWidth;
+                gameScreen.classList.remove('opacity-0');
+                
+                resetGame();
+            }, 500);
+        }
+
+        function returnToMenu() {
+            gameScreen.classList.add('opacity-0');
+            setTimeout(() => {
+                gameScreen.classList.add('hidden');
+                menuScreen.classList.remove('hidden');
+                void menuScreen.offsetWidth;
+                menuScreen.classList.remove('opacity-0');
+            }, 500);
+        }
+
+        function resetGame() {
+            board = Array(9).fill(null);
+            history = { 'O': [], 'X': [] };
+            currentPlayer = 'O';
+            isGameOver = false;
+            
+            messageBox.style.opacity = '0';
+            messageBox.innerText = '';
+            messageBox.className = 'w-full text-center h-10 flex items-center justify-center cyber-text text-lg transition-all duration-300 opacity-0';
+
+            document.getElementById('win-line-svg').classList.add('hidden');
+
+            renderBoard();
+        }
+
+        function handleCellClick(index) {
+            if (isGameOver || board[index] !== null) return;
+            
+            // Block user input if it's Computer's turn
+            if (currentMode === 'PvE' && currentPlayer === 'X') return;
+
+            playMove(index);
+
+            // Trigger AI move if PvE and game is not over
+            if (!isGameOver && currentMode === 'PvE' && currentPlayer === 'X') {
+                setTimeout(makeComputerMove, 600); // 600ms artificial thinking delay
+            }
+        }
+
+        function playMove(index) {
+            // 1. Enforce Max 3 Rule
+            if (history[currentPlayer].length === 3) {
+                // Remove the oldest piece
+                const oldestIndex = history[currentPlayer].shift();
+                board[oldestIndex] = null;
+            }
+
+            // 2. Place new piece
+            board[index] = currentPlayer;
+            history[currentPlayer].push(index);
+
+            // 3. Render immediately to show the move
+            renderBoard();
+
+            // 4. Check for Win
+            const winPattern = checkWin(board, currentPlayer);
+            if (winPattern) {
+                endGame(currentPlayer, winPattern);
+                return;
+            }
+
+            // 5. Switch Player
+            currentPlayer = currentPlayer === 'O' ? 'X' : 'O';
+            renderBoard(); // Render again to update turn indicator & blinking states for the NEXT player
+        }
+
+        function renderBoard() {
+            for (let i = 0; i < 9; i++) {
+                const cell = document.getElementById(`cell-${i}`);
+                
+                // Reset classes
+                cell.className = 'cell aspect-square flex items-center justify-center cyber-text text-4xl sm:text-5xl cursor-pointer';
+                
+                if (board[i] !== null) {
+                    cell.classList.add('occupied');
+                    
+                    if (board[i] === 'O') {
+                        cell.innerText = '◯';
+                        cell.classList.add('text-cyan-400', 'neon-text-cyan');
+                    } else {
+                        cell.innerText = '✕';
+                        cell.classList.add('text-pink-500', 'neon-text-pink');
+                    }
+
+                    // BLINKING LOGIC: If a player has 3 pieces, their oldest piece (index 0 in history) blinks
+                    const pieceOwner = board[i];
+                    if (history[pieceOwner].length === 3 && history[pieceOwner][0] === i) {
+                        cell.classList.add('blink-warning');
+                    }
+                } else {
+                    cell.innerText = '';
+                }
+            }
+
+            // Update Turn Indicator
+            if (!isGameOver) {
+                if (currentPlayer === 'O') {
+                    turnIndicator.innerHTML = `ターン: <span class="neon-text-cyan text-cyan-400">◯</span>`;
+                    turnIndicator.className = "cyber-text text-sm md:text-base bg-gray-900 px-3 py-1.5 border rounded-sm border-cyan-800";
+                } else {
+                    turnIndicator.innerHTML = `ターン: <span class="neon-text-pink text-pink-500">✕</span>`;
+                    turnIndicator.className = "cyber-text text-sm md:text-base bg-gray-900 px-3 py-1.5 border rounded-sm border-pink-800";
+                }
+            }
+        }
+
+        function checkWin(currentBoard, player) {
+            for (let i = 0; i < winPatterns.length; i++) {
+                const pattern = winPatterns[i];
+                if (pattern.every(index => currentBoard[index] === player)) {
+                    return pattern;
+                }
+            }
+            return null;
+        }
+
+        function endGame(winner, pattern) {
+            isGameOver = true;
+            turnIndicator.innerHTML = `<span class="text-white">ハック<ruby>完了<rt>かんりょう</rt></ruby></span>`;
+            turnIndicator.className = "cyber-text text-sm md:text-base bg-gray-900 px-3 py-1.5 border rounded-sm border-white animate-pulse";
+            
+            // Draw Win Line
+            drawWinLine(pattern, winner);
+            
+            messageBox.style.opacity = '1';
+            
+            if (winner === 'O') {
+                messageBox.innerHTML = `<span class="neon-text-cyan text-cyan-400 font-bold text-2xl mx-2">◯</span> の<ruby>勝利<rt>しょうり</rt></ruby>`;
+                messageBox.classList.add('neon-border-cyan', 'bg-cyan-900', 'bg-opacity-30');
+            } else {
+                messageBox.innerHTML = `<span class="neon-text-pink text-pink-500 font-bold text-2xl mx-2">✕</span> の<ruby>勝利<rt>しょうり</rt></ruby>`;
+                messageBox.classList.add('neon-border-pink', 'bg-pink-900', 'bg-opacity-30');
+            }
+        }
+
+        function drawWinLine(pattern, winner) {
+            const svg = document.getElementById('win-line-svg');
+            const line = document.getElementById('win-line');
+            
+            const startCell = document.getElementById(`cell-${pattern[0]}`);
+            const endCell = document.getElementById(`cell-${pattern[2]}`);
+            
+            // 盤面の親要素（SVGのコンテナ）からの相対的な中心位置を計算
+            const startX = startCell.offsetLeft + startCell.offsetWidth / 2;
+            const startY = startCell.offsetTop + startCell.offsetHeight / 2;
+            const endX = endCell.offsetLeft + endCell.offsetWidth / 2;
+            const endY = endCell.offsetTop + endCell.offsetHeight / 2;
+            
+            line.setAttribute('x1', startX);
+            line.setAttribute('y1', startY);
+            line.setAttribute('x2', endX);
+            line.setAttribute('y2', endY);
+
+            // プレイヤーに応じた色を設定
+            const color = winner === 'O' ? 'var(--color-cyan)' : 'var(--color-pink)';
+            line.setAttribute('stroke', color);
+            line.style.color = color; // drop-shadowフィルター用
+            
+            // アニメーションを再スタートさせるための処理
+            line.style.animation = 'none';
+            line.offsetHeight; // 強制リフロー
+            line.style.animation = 'draw-line 0.5s forwards ease-out';
+            
+            svg.classList.remove('hidden');
+        }
+
+        // --- COMPUTER AI ---
+        function makeComputerMove() {
+            if (isGameOver || currentPlayer !== 'X') return;
+
+            // 1. Try to find a winning move for Computer ('X')
+            let move = findBestMove('X');
+            
+            // 2. If no win, try to block Player ('O') from winning
+            if (move === null) {
+                move = findBestMove('O');
+            }
+
+            // 3. If no immediate win or block, pick a random empty cell
+            if (move === null) {
+                const emptyCells = board.map((val, idx) => val === null ? idx : null).filter(val => val !== null);
+                if (emptyCells.length > 0) {
+                    move = emptyCells[Math.floor(Math.random() * emptyCells.length)];
+                }
+            }
+
+            if (move !== null) {
+                playMove(move);
+            }
+        }
+
+        // Simulate a move to see if it results in a win for the specified player
+        function findBestMove(playerForSimulation) {
+            const emptyCells = board.map((val, idx) => val === null ? idx : null).filter(val => val !== null);
+
+            for (let i = 0; i < emptyCells.length; i++) {
+                const testIndex = emptyCells[i];
+                
+                // Clone board and history for simulation
+                let tempBoard = [...board];
+                let tempHistory = [...history[playerForSimulation]];
+
+                // Simulate the "Max 3" rule
+                if (tempHistory.length === 3) {
+                    const oldest = tempHistory.shift();
+                    tempBoard[oldest] = null;
+                }
+                
+                // Apply simulated move
+                tempBoard[testIndex] = playerForSimulation;
+
+                // Check if this move results in a win
+                if (checkWin(tempBoard, playerForSimulation)) {
+                    return testIndex; // Found a winning/blocking move
+                }
+            }
+            return null;
+        }
+
+    </script>
+</body>
+</html>
